@@ -26,7 +26,10 @@ h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
 button:active{transform:scale(.98)}
 button:disabled{opacity:.35}
-.med{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;margin-bottom:8px;border-radius:14px}
+.med{display:flex;align-items:center;gap:8px;padding:2px 4px 2px 14px;margin-bottom:8px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.med .main{flex:1;display:flex;align-items:center;gap:12px;background:none;border:0;text-align:left;padding:12px 0;min-width:0;border-radius:0}
+.med>.box{margin:10px 0}
+.tb{background:none;border:0;color:var(--mute);padding:10px;min-width:44px;font-size:15px}
 .box{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-size:16px;color:transparent}
 .med.done{border-color:var(--acc)}
 .med.done .box{background:var(--acc);border-color:var(--acc);color:var(--accd)}
@@ -62,8 +65,8 @@ input,select{width:100%;font:inherit;color:var(--text);background:var(--bg);bord
   <button id="next" aria-label="Следующий день">›</button>
 </div>
 
-<h2>Утро</h2><div id="g-morning"></div>
-<h2>Вечер</h2><div id="g-evening"></div>
+<div id="groups"></div>
+<button class="add" id="addExtra" style="margin-top:14px">+ Добавить приём на этот день</button>
 
 <h2>Список лекарств <button class="link" id="editToggle">Изменить</button></h2>
 <div id="editor" hidden></div>
@@ -82,14 +85,28 @@ input,select{width:100%;font:inherit;color:var(--text);background:var(--bg);bord
   <label for="fName">Название</label><input id="fName" autocomplete="off">
   <label for="fNote">Как принимать (подпись)</label><input id="fNote" placeholder="например: 1/2 таблетки, после еды" autocomplete="off">
   <label for="fGroup">Когда</label>
-  <select id="fGroup"><option value="morning">Утро</option><option value="evening">Вечер</option></select>
+  <select id="fGroup"><option value="morning">Утро</option><option value="day">День</option><option value="evening">Вечер</option></select>
   <label for="fTime">Время (необязательно)</label><input id="fTime" type="time">
   <div class="actions"><button id="fCancel">Отмена</button><button class="primary" id="fSave">Сохранить</button></div>
+</dialog>
+<dialog id="xdlg">
+  <div style="font-weight:600;font-size:18px">Приём на этот день</div>
+  <label for="xName">Что принял</label><input id="xName" list="medNames" autocomplete="off">
+  <datalist id="medNames"></datalist>
+  <label for="xNote">Подпись (необязательно)</label><input id="xNote" autocomplete="off">
+  <label for="xTime">Время</label><input id="xTime" type="time">
+  <div class="actions"><button id="xCancel">Отмена</button><button class="primary" id="xSave">Добавить</button></div>
+</dialog>
+<dialog id="tdlg">
+  <div style="font-weight:600;font-size:18px">Время приёма</div>
+  <label for="tVal">Во сколько</label><input id="tVal" type="time">
+  <div class="actions"><button id="tCancel">Отмена</button><button class="primary" id="tSave">Сохранить</button></div>
 </dialog>
 <div id="toast"></div>
 
 <script>
 const KEY='lekarstva-v1';
+const GROUPS=[['morning','Утро'],['day','День'],['evening','Вечер']];
 const DEFAULT={v:1,meds:[
  {id:'m1',name:'Серената',note:'1/2 таблетки',group:'morning',time:''},
  {id:'m2',name:'Витамин B',note:'',group:'morning',time:''},
@@ -97,11 +114,11 @@ const DEFAULT={v:1,meds:[
  {id:'e1',name:'Митразипин',note:'в 21:00',group:'evening',time:'21:00'},
  {id:'e2',name:'Стрезам',note:'',group:'evening',time:''},
  {id:'e3',name:'Фортедетрим',note:'',group:'evening',time:''},
- {id:'e4',name:'Урсосан',note:'',group:'evening',time:''}],log:{}};
+ {id:'e4',name:'Урсосан',note:'',group:'evening',time:''}],log:{},extra:{}};
 let data=load(),day=today(),editing=false,editId=null;
 const $=s=>document.querySelector(s);
 
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.meds))return d}catch(e){}return structuredClone(DEFAULT)}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.meds)){d.extra=d.extra||{};return d}}catch(e){}return structuredClone(DEFAULT)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('Не удалось сохранить')}}
 function pad(n){return String(n).padStart(2,'0')}
 function key(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -115,20 +132,24 @@ function render(){
   const d=toDate(day);
   $('#date').innerHTML=d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})+(day===today()?'<small>сегодня</small>':'');
   $('#next').disabled=day>=today();
-  const log=data.log[day]||{};
-  for(const g of ['morning','evening']){
+  const log=data.log[day]||{},extras=(data.extra[day]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time));
+  let h='';
+  for(const [g,label] of GROUPS){
     const list=data.meds.filter(m=>m.group===g);
-    $('#g-'+g).innerHTML=list.length?list.map(m=>{
+    if(!list.length)continue;
+    h+=`<h2>${label}</h2>`+list.map(m=>{
       const t=log[m.id];
-      return `<button class="med${t?' done':''}" data-id="${m.id}"><span class="box">✓</span><span class="t"><div class="n">${esc(m.name)}</div>${m.note?`<div class="s">${esc(m.note)}</div>`:''}</span><span class="when">${t?esc(t):''}</span></button>`}).join(''):'<div class="empty">Нет лекарств</div>';
+      return `<div class="med${t?' done':''}"><button class="main" data-id="${m.id}"><span class="box">✓</span><span class="t"><div class="n">${esc(m.name)}</div>${m.note?`<div class="s">${esc(m.note)}</div>`:''}</span></button><button class="tb${t?' when':''}" data-time="${m.id}" aria-label="Время приёма">${t?esc(t):'🕐'}</button></div>`}).join('');
   }
+  if(extras.length)h+='<h2>Вне списка</h2>'+extras.map(x=>`<div class="med done"><span class="box">✓</span><span class="t" style="flex:1;padding:12px 0"><div class="n">${esc(x.name)}</div>${x.note?`<div class="s">${esc(x.note)}</div>`:''}</span><button class="tb when" data-xtime="${x.id}">${esc(x.time)}</button><button class="tb" data-xdel="${x.id}" style="color:var(--danger)" aria-label="Удалить">✕</button></div>`).join('');
+  $('#groups').innerHTML=h||'<div class="empty">Список пуст. Добавь лекарства в разделе «Список лекарств».</div>';
   renderEditor();
 }
 function renderEditor(){
   const ed=$('#editor');ed.hidden=!editing;$('#editToggle').textContent=editing?'Готово':'Изменить';
   if(!editing)return;
   let h='';
-  for(const [g,label] of [['morning','Утро'],['evening','Вечер']]){
+  for(const [g,label] of GROUPS){
     h+=`<p class="hint" style="margin-top:14px">${label}</p>`;
     h+=data.meds.filter(m=>m.group===g).map(m=>`<div class="row"><div class="t"><b>${esc(m.name)}</b><span>${esc(m.note||'без подписи')}${m.time?' · '+esc(m.time):''}</span></div><button data-edit="${m.id}" aria-label="Изменить">✎</button><button data-del="${m.id}" aria-label="Удалить" style="color:var(--danger)">✕</button></div>`).join('');
     h+=`<button class="add" data-add="${g}">+ Добавить в «${label.toLowerCase()}»</button>`;
@@ -137,7 +158,11 @@ function renderEditor(){
 }
 
 document.addEventListener('click',e=>{
-  const med=e.target.closest('.med');
+  const tb=e.target.closest('[data-time]'),xd=e.target.closest('[data-xdel]'),xt=e.target.closest('[data-xtime]');
+  if(tb){openTime('med',tb.dataset.time);return}
+  if(xt){openTime('extra',xt.dataset.xtime);return}
+  if(xd){data.extra[day]=(data.extra[day]||[]).filter(x=>x.id!==xd.dataset.xdel);if(!data.extra[day].length)delete data.extra[day];save();render();return}
+  const med=e.target.closest('.main');
   if(med){
     const id=med.dataset.id,log=data.log[day]||(data.log[day]={});
     if(log[id])delete log[id];else{const n=new Date();log[id]=pad(n.getHours())+':'+pad(n.getMinutes())}
@@ -173,6 +198,34 @@ $('#fSave').onclick=()=>{
   save();$('#dlg').close();render();
 };
 
+let tState=null;
+function nowStr(){const n=new Date();return pad(n.getHours())+':'+pad(n.getMinutes())}
+function openTime(kind,id){
+  tState={kind,id};let v='';
+  if(kind==='med')v=(data.log[day]||{})[id]||'';
+  else{const x=(data.extra[day]||[]).find(x=>x.id===id);v=x?x.time:''}
+  $('#tVal').value=v||nowStr();$('#tdlg').showModal();
+}
+$('#tCancel').onclick=()=>$('#tdlg').close();
+$('#tSave').onclick=()=>{
+  const v=$('#tVal').value;if(!v)return;
+  if(tState.kind==='med')(data.log[day]||(data.log[day]={}))[tState.id]=v;
+  else{const x=(data.extra[day]||[]).find(x=>x.id===tState.id);if(x)x.time=v}
+  save();$('#tdlg').close();render();
+};
+$('#addExtra').onclick=()=>{
+  $('#medNames').innerHTML=[...new Set(data.meds.map(m=>m.name))].map(n=>`<option value="${esc(n)}">`).join('');
+  $('#xName').value='';$('#xNote').value='';$('#xTime').value=nowStr();$('#xdlg').showModal();
+};
+$('#xCancel').onclick=()=>$('#xdlg').close();
+$('#xSave').onclick=()=>{
+  const name=$('#xName').value.trim(),time=$('#xTime').value;
+  if(!name){$('#xName').focus();return}
+  if(!time){$('#xTime').focus();return}
+  (data.extra[day]||(data.extra[day]=[])).push({id:'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name,note:$('#xNote').value.trim(),time});
+  save();$('#xdlg').close();render();
+};
+
 async function shareOrDownload(name,text,type){
   const file=new File([text],name,{type});
   if(navigator.canShare&&navigator.canShare({files:[file]})){
@@ -183,11 +236,11 @@ async function shareOrDownload(name,text,type){
 }
 $('#exp').onclick=()=>shareOrDownload('lekarstva-kopiya-'+today()+'.json',JSON.stringify(data,null,1),'application/json');
 $('#csv').onclick=()=>{
-  const days=Object.keys(data.log).sort();
-  const names=data.meds.map(m=>m.name+(m.group==='morning'?' (утро)':' (вечер)'));
+  const days=[...new Set([...Object.keys(data.log),...Object.keys(data.extra)])].sort();
+  const names=data.meds.map(m=>m.name+({morning:' (утро)',day:' (день)',evening:' (вечер)'}[m.group]));
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  const rows=[['Дата',...names].map(q).join(';')];
-  for(const d of days)rows.push([d,...data.meds.map(m=>data.log[d][m.id]||'')].map(q).join(';'));
+  const rows=[['Дата',...names,'Вне списка'].map(q).join(';')];
+  for(const d of days)rows.push([d,...data.meds.map(m=>(data.log[d]||{})[m.id]||''),(data.extra[d]||[]).map(x=>x.name+' ('+x.time+')').join(', ')].map(q).join(';'));
   shareOrDownload('lekarstva-tablica-'+today()+'.csv','\ufeff'+rows.join('\r\n'),'text/csv');
 };
 $('#imp').onclick=()=>$('#file').click();
@@ -196,15 +249,15 @@ $('#file').onchange=async e=>{
   try{
     const d=JSON.parse(await f.text());
     if(!d||!Array.isArray(d.meds)||typeof d.log!=='object'||d.log===null)throw 0;
-    d.meds=d.meds.filter(m=>m&&m.id&&m.name&&(m.group==='morning'||m.group==='evening')).map(m=>({id:String(m.id),name:String(m.name),note:String(m.note||''),group:m.group,time:String(m.time||'')}));
+    d.meds=d.meds.filter(m=>m&&m.id&&m.name&&(m.group==='morning'||m.group==='day'||m.group==='evening')).map(m=>({id:String(m.id),name:String(m.name),note:String(m.note||''),group:m.group,time:String(m.time||'')}));
     if(!confirm('Заменить текущие данные данными из копии?'))return;
-    data={v:1,meds:d.meds,log:d.log};save();render();toast('Данные восстановлены');
+    const ex={};if(d.extra&&typeof d.extra==='object')for(const k in d.extra)if(Array.isArray(d.extra[k]))ex[k]=d.extra[k].filter(x=>x&&x.name&&x.time).map(x=>({id:String(x.id||'x'+Math.random().toString(36).slice(2)),name:String(x.name),note:String(x.note||''),time:String(x.time)}));
+    data={v:1,meds:d.meds,log:d.log,extra:ex};save();render();toast('Данные восстановлены');
   }catch(err){toast('Это не файл копии')}
 };
 
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));
-setInterval(()=>{if(!document.hidden&&day<today()&&false)render()},60000);
 render();
 </script>
 </body>
