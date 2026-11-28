@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1317">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Лекарства">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Лекарства</title>
+<style>
+:root{--bg:#0f1317;--card:#182028;--line:#26313b;--text:#e8edf2;--mute:#8a99a8;--acc:#5fb3a1;--accd:#0f1317;--danger:#e57373}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 16px calc(40px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+h1{font-size:26px;margin:20px 0 4px}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:26px 0 8px;display:flex;justify-content:space-between;align-items:center}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.nav button{width:44px;height:44px;font-size:24px}
+.nav .date{flex:1;text-align:center;font-weight:600}
+.nav .date small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.35}
+.med{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:14px;margin-bottom:8px;border-radius:14px}
+.box{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-size:16px;color:transparent}
+.med.done{border-color:var(--acc)}
+.med.done .box{background:var(--acc);border-color:var(--acc);color:var(--accd)}
+.med .t{flex:1;min-width:0}
+.med .n{font-weight:600}
+.med .s{color:var(--mute);font-size:14px}
+.med .when{color:var(--acc);font-size:14px;white-space:nowrap}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.row .t{flex:1;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.row .t b{display:block}.row .t span{color:var(--mute);font-size:14px}
+.row button{width:44px;height:44px;padding:0}
+.add{width:100%;border-style:dashed;color:var(--acc)}
+.empty{color:var(--mute);padding:8px 2px}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.tools button{flex:1 1 140px}
+.hint{color:var(--mute);font-size:14px;margin:0 0 10px}
+.link{background:none;border:0;color:var(--acc);padding:4px 0;font-size:14px;text-transform:none;letter-spacing:0}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:16px;width:min(92vw,420px);padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+input,select{width:100%;font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.actions{display:flex;gap:8px;margin-top:18px}.actions button{flex:1}
+.primary{background:var(--acc);color:var(--accd);border-color:var(--acc);font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2b3743;padding:10px 16px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<h1>Лекарства</h1>
+<div class="nav">
+  <button id="prev" aria-label="Предыдущий день">‹</button>
+  <div class="date" id="date"></div>
+  <button id="next" aria-label="Следующий день">›</button>
+</div>
+
+<h2>Утро</h2><div id="g-morning"></div>
+<h2>Вечер</h2><div id="g-evening"></div>
+
+<h2>Список лекарств <button class="link" id="editToggle">Изменить</button></h2>
+<div id="editor" hidden></div>
+
+<h2>Копии данных</h2>
+<p class="hint">Все записи хранятся только на этом телефоне. Сохраняй копию время от времени. Файл копии можно открыть на другом устройстве.</p>
+<div class="tools">
+  <button id="exp">Резервная копия</button>
+  <button id="imp">Восстановить из копии</button>
+  <button id="csv">Таблица для врача</button>
+</div>
+<input type="file" id="file" accept=".json,application/json" hidden>
+
+<dialog id="dlg">
+  <div id="dlgTitle" style="font-weight:600;font-size:18px"></div>
+  <label for="fName">Название</label><input id="fName" autocomplete="off">
+  <label for="fNote">Как принимать (подпись)</label><input id="fNote" placeholder="например: 1/2 таблетки, после еды" autocomplete="off">
+  <label for="fGroup">Когда</label>
+  <select id="fGroup"><option value="morning">Утро</option><option value="evening">Вечер</option></select>
+  <label for="fTime">Время (необязательно)</label><input id="fTime" type="time">
+  <div class="actions"><button id="fCancel">Отмена</button><button class="primary" id="fSave">Сохранить</button></div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+const KEY='lekarstva-v1';
+const DEFAULT={v:1,meds:[
+ {id:'m1',name:'Серената',note:'1/2 таблетки',group:'morning',time:''},
+ {id:'m2',name:'Витамин B',note:'',group:'morning',time:''},
+ {id:'m3',name:'Стрезам',note:'',group:'morning',time:''},
+ {id:'e1',name:'Митразипин',note:'в 21:00',group:'evening',time:'21:00'},
+ {id:'e2',name:'Стрезам',note:'',group:'evening',time:''},
+ {id:'e3',name:'Фортедетрим',note:'',group:'evening',time:''},
+ {id:'e4',name:'Урсосан',note:'',group:'evening',time:''}],log:{}};
+let data=load(),day=today(),editing=false,editId=null;
+const $=s=>document.querySelector(s);
+
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.meds))return d}catch(e){}return structuredClone(DEFAULT)}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('Не удалось сохранить')}}
+function pad(n){return String(n).padStart(2,'0')}
+function key(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function today(){return key(new Date())}
+function toDate(k){const[a,b,c]=k.split('-').map(Number);return new Date(a,b-1,c)}
+function shift(k,n){const d=toDate(k);d.setDate(d.getDate()+n);return key(d)}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
+
+function render(){
+  const d=toDate(day);
+  $('#date').innerHTML=d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})+(day===today()?'<small>сегодня</small>':'');
+  $('#next').disabled=day>=today();
+  const log=data.log[day]||{};
+  for(const g of ['morning','evening']){
+    const list=data.meds.filter(m=>m.group===g);
+    $('#g-'+g).innerHTML=list.length?list.map(m=>{
+      const t=log[m.id];
+      return `<button class="med${t?' done':''}" data-id="${m.id}"><span class="box">✓</span><span class="t"><div class="n">${esc(m.name)}</div>${m.note?`<div class="s">${esc(m.note)}</div>`:''}</span><span class="when">${t?esc(t):''}</span></button>`}).join(''):'<div class="empty">Нет лекарств</div>';
+  }
+  renderEditor();
+}
+function renderEditor(){
+  const ed=$('#editor');ed.hidden=!editing;$('#editToggle').textContent=editing?'Готово':'Изменить';
+  if(!editing)return;
+  let h='';
+  for(const [g,label] of [['morning','Утро'],['evening','Вечер']]){
+    h+=`<p class="hint" style="margin-top:14px">${label}</p>`;
+    h+=data.meds.filter(m=>m.group===g).map(m=>`<div class="row"><div class="t"><b>${esc(m.name)}</b><span>${esc(m.note||'без подписи')}${m.time?' · '+esc(m.time):''}</span></div><button data-edit="${m.id}" aria-label="Изменить">✎</button><button data-del="${m.id}" aria-label="Удалить" style="color:var(--danger)">✕</button></div>`).join('');
+    h+=`<button class="add" data-add="${g}">+ Добавить в «${label.toLowerCase()}»</button>`;
+  }
+  ed.innerHTML=h;
+}
+
+document.addEventListener('click',e=>{
+  const med=e.target.closest('.med');
+  if(med){
+    const id=med.dataset.id,log=data.log[day]||(data.log[day]={});
+    if(log[id])delete log[id];else{const n=new Date();log[id]=pad(n.getHours())+':'+pad(n.getMinutes())}
+    if(!Object.keys(log).length)delete data.log[day];
+    save();render();return;
+  }
+  const ed=e.target.closest('[data-edit]'),del=e.target.closest('[data-del]'),add=e.target.closest('[data-add]');
+  if(ed)openDlg(ed.dataset.edit);
+  else if(add)openDlg(null,add.dataset.add);
+  else if(del){
+    const m=data.meds.find(x=>x.id===del.dataset.del);
+    if(m&&confirm('Убрать «'+m.name+'» из списка?\nУже сделанные отметки в истории сохранятся.')){
+      data.meds=data.meds.filter(x=>x.id!==m.id);save();render()}
+  }
+});
+$('#prev').onclick=()=>{day=shift(day,-1);render()};
+$('#next').onclick=()=>{if(day<today()){day=shift(day,1);render()}};
+$('#editToggle').onclick=()=>{editing=!editing;renderEditor()};
+
+function openDlg(id,group){
+  editId=id;const m=id?data.meds.find(x=>x.id===id):null;
+  $('#dlgTitle').textContent=m?'Изменить лекарство':'Новое лекарство';
+  $('#fName').value=m?m.name:'';$('#fNote').value=m?m.note:'';
+  $('#fGroup').value=m?m.group:group;$('#fTime').value=m?m.time:'';
+  $('#dlg').showModal();
+}
+$('#fCancel').onclick=()=>$('#dlg').close();
+$('#fSave').onclick=()=>{
+  const name=$('#fName').value.trim();if(!name){$('#fName').focus();return}
+  const v={name,note:$('#fNote').value.trim(),group:$('#fGroup').value,time:$('#fTime').value};
+  if(editId)Object.assign(data.meds.find(x=>x.id===editId),v);
+  else data.meds.push({id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),...v});
+  save();$('#dlg').close();render();
+};
+
+async function shareOrDownload(name,text,type){
+  const file=new File([text],name,{type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file],title:name});return}catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+$('#exp').onclick=()=>shareOrDownload('lekarstva-kopiya-'+today()+'.json',JSON.stringify(data,null,1),'application/json');
+$('#csv').onclick=()=>{
+  const days=Object.keys(data.log).sort();
+  const names=data.meds.map(m=>m.name+(m.group==='morning'?' (утро)':' (вечер)'));
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const rows=[['Дата',...names].map(q).join(';')];
+  for(const d of days)rows.push([d,...data.meds.map(m=>data.log[d][m.id]||'')].map(q).join(';'));
+  shareOrDownload('lekarstva-tablica-'+today()+'.csv','\ufeff'+rows.join('\r\n'),'text/csv');
+};
+$('#imp').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const d=JSON.parse(await f.text());
+    if(!d||!Array.isArray(d.meds)||typeof d.log!=='object'||d.log===null)throw 0;
+    d.meds=d.meds.filter(m=>m&&m.id&&m.name&&(m.group==='morning'||m.group==='evening')).map(m=>({id:String(m.id),name:String(m.name),note:String(m.note||''),group:m.group,time:String(m.time||'')}));
+    if(!confirm('Заменить текущие данные данными из копии?'))return;
+    data={v:1,meds:d.meds,log:d.log};save();render();toast('Данные восстановлены');
+  }catch(err){toast('Это не файл копии')}
+};
+
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js'));
+setInterval(()=>{if(!document.hidden&&day<today()&&false)render()},60000);
+render();
+</script>
+</body>
+</html>
