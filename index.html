@@ -8,7 +8,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Лекарства">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Лекарства</title>
@@ -20,7 +20,8 @@ body{padding:env(safe-area-inset-top) 16px calc(40px + env(safe-area-inset-botto
 h1{font-size:26px;margin:20px 0 4px}
 h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:26px 0 8px;display:flex;justify-content:space-between;align-items:center}
 .nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
-.nav button{width:44px;height:44px;font-size:24px}
+.nav button{width:44px;height:44px;padding:0;display:grid;place-items:center}
+.nav svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .nav .date{flex:1;text-align:center;font-weight:600}
 .nav .date small{display:block;color:var(--mute);font-weight:400;font-size:13px}
 button{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
@@ -60,9 +61,9 @@ input,select{width:100%;font:inherit;color:var(--text);background:var(--bg);bord
 <body>
 <h1>Лекарства</h1>
 <div class="nav">
-  <button id="prev" aria-label="Предыдущий день">‹</button>
+  <button id="prev" aria-label="Предыдущий день"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <div class="date" id="date"></div>
-  <button id="next" aria-label="Следующий день">›</button>
+  <button id="next" aria-label="Следующий день"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
 </div>
 
 <div id="groups"></div>
